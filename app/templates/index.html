@@ -1116,9 +1116,9 @@
                 <button class="btn btn-outline-light btn-sm me-2" id="historyBtn">
                     <i class="fas fa-history"></i> History
                 </button>
-                <a href="{{ url_for('main.user_guide') }}" class="btn btn-outline-light btn-sm me-2" target="_blank">
+                <button onclick="document.getElementById('userGuideModal').style.display='flex'" class="btn btn-outline-light btn-sm me-2">
                     <i class="fas fa-book-open"></i> User Guide
-                </a>
+                </button>
                 <a href="{{ url_for('rag.rag_dashboard') }}" class="btn btn-outline-light btn-sm me-2">
                     <i class="fas fa-brain"></i> RAG Dashboard
                 </a>
@@ -1792,6 +1792,28 @@
             const batchResultsDiv = document.getElementById('batchResults');
             if (batchProgress) batchProgress.remove();
             if (batchResultsDiv) batchResultsDiv.remove();
+
+            // Clear right-side document analysis contents
+            const documentContent = document.getElementById('documentContent');
+            if (documentContent) {
+                documentContent.innerHTML = '<h4>Document Content</h4>';
+            }
+            
+            const feedbackContent = document.getElementById('feedbackContent');
+            if (feedbackContent) {
+                feedbackContent.innerHTML = '<h5 class="mb-3">Document Issues</h5>';
+            }
+
+            const aiFeedbackContent = document.getElementById('aiFeedbackContent');
+            if (aiFeedbackContent) {
+                aiFeedbackContent.innerHTML = `
+                    <h5 class="mb-3">Rule-Based Guidance</h5>
+                    <div class="text-muted text-center py-4">
+                        <i class="fas fa-robot fa-2x mb-2"></i>
+                        <p>Click the guidance icon next to any issue to get rule details</p>
+                    </div>
+                `;
+            }
 
             updateFileList();
         }
@@ -5001,6 +5023,9 @@
         style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.4); z-index:9999; align-items:center; justify-content:center;">
         <div
             style="background:#fff; color:#222; padding:2rem; border-radius:12px; min-width:800px; max-width:90vw; max-height:80vh; overflow:auto; position:relative;">
+            <button onclick="document.getElementById('historyModal').style.display='none'" style="position: absolute; top: 15px; right: 15px; background: transparent; border: none; font-size: 1.5rem; cursor: pointer; color: #7f8c8d;" title="Close">
+                <i class="fas fa-times"></i>
+            </button>
             <h3 style="margin-top:0; color:#2c3e50; display:flex; align-items:center;">
                 <i class="fas fa-history" style="margin-right:10px; color:#3498db;"></i>
                 Suggestion History
@@ -5013,6 +5038,23 @@
                 <button id="closeHistoryBottomBtn" class="btn btn-secondary">
                     <i class="fas fa-times"></i> Close
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="userGuideModal"
+        style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.6); z-index:9999; align-items:center; justify-content:center;">
+        <div style="background:#0f2027; border-radius:12px; width:90vw; max-width:1000px; height:85vh; display:flex; flex-direction:column; position:relative; overflow:hidden; border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 20px 50px rgba(0,0,0,0.5);">
+            <div style="padding:15px 20px; background:linear-gradient(135deg, #16222A, #3A6073); color:white; display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid rgba(255,255,255,0.1);">
+                <h4 style="margin:0; font-size: 1.1rem; display: flex; align-items: center;"><i class="fas fa-book-open" style="color: #00d2ff; margin-right: 10px;"></i> User Guide</h4>
+                <button onclick="document.getElementById('userGuideModal').style.display='none'" style="background:transparent; border:none; color:white; font-size:1.5rem; cursor:pointer; opacity: 0.7; transition: opacity 0.2s;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.7">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div style="flex:1; width:100%;">
+                <!-- Load the guide without breaking parent layout by using an iframe -->
+                <iframe src="{{ url_for('main.user_guide') }}" style="width:100%; height:100%; border:none;"></iframe>
             </div>
         </div>
     </div>
