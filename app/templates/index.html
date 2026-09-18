@@ -168,8 +168,8 @@
         }
 
         .feedback-item.highlighted {
-            background: #e7f3ff !important;
-            border-left-color: #007bff !important;
+            background: #e0f7fa !important;
+            border-left-color: #00bcd4 !important;
             animation: pulse 1.5s ease-in-out infinite;
         }
 
@@ -232,6 +232,36 @@
             background: rgba(111, 66, 193, 0.4); /* Purple highlight for architectural blocks */
             border-radius: 4px;
             box-shadow: 0 0 10px rgba(111, 66, 193, 0.3);
+        }
+
+        .holistic-risk-highlight {
+            box-shadow: inset 0 0 20px rgba(0, 188, 212, 0.4) !important;
+            border-color: rgba(0, 188, 212, 0.6) !important;
+            background-color: rgba(0, 188, 212, 0.1) !important;
+            transition: all 0.3s ease;
+        }
+
+        .evidence-highlight {
+            background-color: rgba(0, 188, 212, 0.3) !important;
+            box-shadow: 0 0 12px rgba(0, 188, 212, 0.6) !important;
+            border: 2px solid #00bcd4 !important;
+            border-radius: 4px;
+            color: #ffffff !important;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+            transition: all 0.3s ease;
+            display: inline-block;
+            margin: -2px;
+            padding: 2px;
+        }
+        
+        ol.evidence-highlight, ul.evidence-highlight, p.evidence-highlight, div.evidence-highlight {
+            display: block;
+            margin: 5px 0;
+            padding: 10px;
+        }
+        
+        ol.evidence-highlight, ul.evidence-highlight {
+            padding-left: 35px; /* Ensure numbers/bullets stay inside the border */
         }
 
         .document-section .sentence-highlight.highlight {
@@ -1235,6 +1265,32 @@
 
                 </div>
             </div>
+            <!-- Documentation Health / Risk Analyzer -->
+            <div class="card mb-4" id="riskAnalyzerCard" style="display: none;">
+                <div class="card-header">
+                    <h5><i class="fas fa-shield-alt"></i> Documentation Health</h5>
+                </div>
+                <div class="card-body">
+                    <div id="riskOverall" class="mb-3 text-center">
+                        <h3 id="overallRiskScore" class="mb-0">-</h3>
+                        <span class="badge" id="overallRiskLevel">Pending</span>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <h6 class="border-bottom pb-2">Risk Categories</h6>
+                        <div id="riskCategoriesList">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <h6 class="border-bottom pb-2">Recommendations</h6>
+                        <ul id="riskRecommendationsList" class="small ps-3 mb-0 text-light opacity-75">
+                            <!-- Populated dynamically -->
+                        </ul>
+                    </div>
+                </div>
+            </div>
 
             <!-- Analysis Report -->
             <div class="card">
@@ -1267,17 +1323,24 @@
                             <!-- Tab Container -->
                             <div class="tab-container">
                                 <div class="tab-header">
-                                    <button class="tab-button active" onclick="switchTab('feedback')">
+                                    <button class="tab-button active" onclick="switchTab('document-issues')">
+                                        <i class="fas fa-file-alt me-1"></i>
+                                        Document Issues
+                                    </button>
+                                    <button class="tab-button" onclick="switchTab('feedback')">
                                         <i class="fas fa-exclamation-triangle me-1"></i>
-                                        Issues
+                                        Sentence Issues
                                     </button>
                                     <button class="tab-button" onclick="switchTab('ai-feedback')" style="display: none;">
                                         <i class="fas fa-robot me-1"></i>
                                         AI Assistance
                                     </button>
                                 </div>
-                                <div class="tab-content active" id="feedbackContent">
+                                <div class="tab-content active" id="documentIssuesContent">
                                     <h5 class="mb-3">Document Issues</h5>
+                                </div>
+                                <div class="tab-content" id="feedbackContent">
+                                    <h5 class="mb-3">Sentence Issues</h5>
                                     <!-- Feedback content will be populated here -->
                                 </div>
                                 <div class="tab-content" id="aiFeedbackContent" style="display: none;">
@@ -2152,6 +2215,14 @@
                     // renderContent will now handle hiding the loader when its internal promises finish
                     renderChart(result.report || {}, result.sentences || []);
                     renderContent(result.content || '', result.sentences || []);
+                    
+                    if (result.report && result.report.risk_results) {
+                        renderRiskResults(result.report.risk_results, result.document_review);
+                    } else if (result.document_review && result.document_review.issues && result.document_review.issues.length > 0) {
+                        renderRiskResults(null, result.document_review);
+                    } else {
+                        document.getElementById('riskAnalyzerCard').style.display = 'none';
+                    }
                 } catch (renderError) {
                     console.error('❌ Rendering error:', renderError);
                     alert('Analysis finished, but there was an error displaying the results: ' + renderError.message);
@@ -2670,6 +2741,9 @@
                 if (el) el.classList.add('active');
             } else if (tabName === 'ai-feedback') {
                 const el = document.getElementById('aiFeedbackContent');
+                if (el) el.classList.add('active');
+            } else if (tabName === 'document-issues') {
+                const el = document.getElementById('documentIssuesContent');
                 if (el) el.classList.add('active');
             }
         }
@@ -3976,20 +4050,27 @@
 
         // Enhanced content rendering with sentence highlighting
         function renderContent(content, sentences) {
+            window.currentSentences = sentences;
             console.log('🚀 Starting renderContent - immediate execution');
             const startTime = performance.now();
 
             const documentContent = document.getElementById('documentContent');
             const feedbackContent = document.getElementById('feedbackContent');
             const aiFeedbackContent = document.getElementById('aiFeedbackContent');
+            const documentIssuesContent = document.getElementById('documentIssuesContent');
 
             // Update dashboard metrics FIRST for immediate visual feedback
             updateDocumentMetrics(content, sentences);
 
             // Clear previous content - ensure no cached malformed data
             documentContent.innerHTML = '<h4>Document Content</h4>';
-            feedbackContent.innerHTML = '<h5 class="mb-3">Document Issues</h5>';
+            feedbackContent.innerHTML = '<h5 class="mb-3">Sentence Issues</h5>';
             feedbackContent.scrollTop = 0; // Reset scroll position to top
+            
+            if (documentIssuesContent) {
+                documentIssuesContent.innerHTML = '<h5 class="mb-3">Document Issues</h5>';
+                documentIssuesContent.scrollTop = 0;
+            }
 
             // Reset AI feedback tab
             aiFeedbackContent.innerHTML = `
@@ -4381,6 +4462,236 @@
                     </div>
                 `;
             }
+        }
+
+        // NEW: Document-level issue guidance modal
+        function openDocumentIssueModal(category, suggestion, targetId = null, issueId = null, reviewerQuestion = null) {
+            const modal = document.getElementById('suggestionModal');
+            const loading = document.getElementById('suggestionLoading');
+            const textDiv = document.getElementById('suggestionText');
+            
+            if (!modal) return;
+            
+            // Scroll to target element if ID is available
+            if (targetId && targetId !== 'null') {
+                const target = document.getElementById(targetId);
+                if (target) {
+                    target.classList.add('evidence-highlight');
+                    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+
+            modal.style.display = 'flex';
+            loading.style.display = 'none';
+            textDiv.innerHTML = '';
+
+            const lowerCat = (category || '').toLowerCase();
+            const lowerSugg = (suggestion || '').toLowerCase();
+            const lowerId = (issueId || '').toLowerCase();
+
+            let title = category || "Document Quality Issue";
+            let icon = "fa-layer-group";
+            let badgeClass = "bg-warning text-dark";
+            let explanation = "";
+            let beforeAfterHtml = "";
+            let bestPracticesHtml = "";
+            let styleGuideRef = "Siemens Technical Guidelines (Document Structure)";
+            let templateSnippet = "";
+
+            // 1. BLIND_UI_NAVIGATION / Spatial Context
+            if (lowerId.includes('blind_ui') || lowerSugg.includes('spatial context') || lowerSugg.includes('without spatial')) {
+                title = "UI Action Without Spatial Context";
+                icon = "fa-map-marker-alt";
+                badgeClass = "bg-warning text-dark";
+                explanation = "Technical documentation standards require procedural steps to state <strong>where</strong> a UI element is located before instructing the user to interact with it. Instructing a user to <em>'Click Save'</em> forces them to search the screen. Adding spatial context (e.g. <em>'In the bottom toolbar, click Save'</em>) makes steps faster to execute, improves screen reader accessibility, and keeps docs resilient to UI updates.";
+                
+                beforeAfterHtml = `
+                    <div class="p-3 rounded mb-3" style="background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(255, 255, 255, 0.1);">
+                        <div class="mb-2 text-danger fw-bold"><i class="fas fa-times-circle me-1"></i> Without Spatial Context (Current)</div>
+                        <div class="p-2 rounded mb-3 bg-danger bg-opacity-10 text-white font-monospace small">"Click on the Databus tile."</div>
+                        <div class="mb-2 text-success fw-bold"><i class="fas fa-check-circle me-1"></i> With Spatial Context (Recommended)</div>
+                        <div class="p-2 rounded bg-success bg-opacity-10 text-white font-monospace small">"In the Applications grid, click the Databus tile."</div>
+                    </div>
+                `;
+
+                bestPracticesHtml = `
+                    <ul class="mb-0 ps-3 small text-light">
+                        <li>Use location prepositions: <code>in</code>, <code>on</code>, <code>under</code>, <code>from</code>, <code>at</code>.</li>
+                        <li>Name screen regions clearly: <code>left navigation panel</code>, <code>top toolbar</code>, <code>main menu</code>, <code>Databus dialog</code>.</li>
+                        <li>Consider adding an annotated screenshot highlighting the button or tile with a callout box.</li>
+                    </ul>
+                `;
+                styleGuideRef = "Siemens Technical Guidelines 4.2 – Actionable UI Navigation & Spatial Context";
+
+            // 2. MISSING_PREREQUISITES
+            } else if (lowerId.includes('prerequisite') || lowerSugg.includes('prerequisite')) {
+                title = "Missing Prerequisites Section";
+                icon = "fa-list-check";
+                badgeClass = "bg-danger";
+                explanation = "Before presenting step-by-step instructions, list all required software versions, user permissions, hardware, or precursor configuration steps. This prevents readers from getting stuck halfway through a procedure.";
+                
+                templateSnippet = `## Prerequisites\n- Logged in to the IEM with Administrator privileges\n- Databus configurator package installed (v1.4 or higher)\n- Target IP address configured in the network settings`;
+                styleGuideRef = "Siemens Technical Guidelines 3.1 – Procedural Prerequisites";
+
+            // 3. FEATURE_BASED_HEADING
+            } else if (lowerId.includes('feature') || lowerSugg.includes('feature rather than')) {
+                title = "Feature-Based Heading Detected";
+                icon = "fa-heading";
+                badgeClass = "bg-info text-dark";
+                explanation = "Headings in procedural documentation should be task-oriented gerunds (action verbs ending in <em>-ing</em>) focusing on user goals rather than static feature names.";
+                
+                beforeAfterHtml = `
+                    <div class="p-3 rounded mb-3" style="background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(255, 255, 255, 0.1);">
+                        <div class="mb-2 text-danger fw-bold"><i class="fas fa-times-circle me-1"></i> Feature Name</div>
+                        <div class="p-2 rounded mb-3 bg-danger bg-opacity-10 text-white font-monospace small">"Databus Configuration"</div>
+                        <div class="mb-2 text-success fw-bold"><i class="fas fa-check-circle me-1"></i> Task-Oriented Heading</div>
+                        <div class="p-2 rounded bg-success bg-opacity-10 text-white font-monospace small">"Configuring the Databus"</div>
+                    </div>
+                `;
+                styleGuideRef = "Microsoft Technical Style Guide – Action-Oriented Headings";
+
+            // 4. HAPPY_PATH_BIAS / Missing Error Recovery
+            } else if (lowerId.includes('happy_path') || lowerSugg.includes('error recovery') || lowerSugg.includes('high-stakes')) {
+                title = "Missing Error Recovery (Happy Path Bias)";
+                icon = "fa-life-ring";
+                badgeClass = "bg-danger";
+                explanation = "High-stakes operations (such as rebooting, deleting, migrating, or deploying) must include error recovery instructions or a link to a Troubleshooting section in case the action fails.";
+                bestPracticesHtml = `
+                    <ul class="mb-0 ps-3 small text-light">
+                        <li>Include a <strong>Note:</strong> or <strong>If this fails:</strong> callout block after high-stakes steps.</li>
+                        <li>Provide exact log file locations or rollback instructions.</li>
+                    </ul>
+                `;
+                styleGuideRef = "Siemens Technical Guidelines 5.4 – Risk & Error Management";
+
+            // 5. MISSING_NEXT_STEPS / Related Topics
+            } else if (lowerId.includes('next_step') || lowerSugg.includes('next steps') || lowerSugg.includes('related topics')) {
+                title = "Missing Next Steps / Related Topics Section";
+                icon = "fa-compass";
+                badgeClass = "bg-warning text-dark";
+                explanation = "Technical documentation guidelines require procedures and guides to conclude with a <strong>Next Steps</strong> or <strong>Related Topics</strong> section. Without this, the document ends in a 'dead end', leaving users unsure of how to verify their work or perform follow-up tasks.";
+                
+                templateSnippet = `## Next Steps\n- [Verifying Databus Connection Status](#)\n- [Deploying the Industrial Edge Application](#)\n\n## Related Topics\n- IEC 60870-5-104 Data Mapping Reference Guide`;
+                
+                bestPracticesHtml = `
+                    <ul class="mb-0 ps-3 small text-light">
+                        <li>Add a <code>## Next Steps</code> heading at the very end of your document.</li>
+                        <li>Provide 2–3 links to logical follow-up procedures (e.g. testing, deployment, advanced setup).</li>
+                        <li>Alternatively, add <code>## Related Topics</code> to link to reference documentation.</li>
+                    </ul>
+                `;
+                styleGuideRef = "Siemens Technical Guidelines 3.5 – Document Navigation & Next Steps";
+
+            // 5. STEP_NOT_ACTIONABLE
+            } else if (lowerId.includes('actionable') || lowerSugg.includes('actionable')) {
+                title = "Non-Actionable Procedure Step";
+                icon = "fa-terminal";
+                badgeClass = "bg-warning text-dark";
+                explanation = "Procedural steps must begin with an imperative action verb (e.g., <em>Click</em>, <em>Select</em>, <em>Enter</em>, <em>Open</em>, <em>Configure</em>) so the user knows immediately what command to execute.";
+                styleGuideRef = "Technical Writing Standards – Imperative Step Mood";
+
+            // 6. RUN_ON_STEP
+            } else if (lowerId.includes('run_on') || lowerSugg.includes('multiple actions')) {
+                title = "Multiple Actions in One Step";
+                icon = "fa-layer-group";
+                badgeClass = "bg-warning text-dark";
+                explanation = "Combining multiple complex actions into a single numbered step causes readers to skip critical tasks. Break multi-action steps into separate numbered list items.";
+                styleGuideRef = "Siemens Technical Guidelines 3.3 – Atomic Procedural Steps";
+
+            // 7. DEFAULT FALLBACK
+            } else {
+                title = category || "Document Quality Issue";
+                icon = "fa-shield-alt";
+                explanation = suggestion || "Review the document structure to ensure clear organization, actionability, and compliance with technical style standards.";
+            }
+
+            let html = `
+                <div class="modal-body-content" style="color: #f8fafc;">
+                    <div class="mb-3">
+                        <span class="badge ${badgeClass} p-2 mb-2" style="font-size: 0.85rem; font-weight: 600;">
+                            <i class="fas ${icon} me-1"></i> ${title}
+                        </span>
+                        <div class="p-3 rounded border-start border-3 border-warning" style="background: rgba(245, 158, 11, 0.1); font-weight: 500; color: #fef08a;">
+                            ${suggestion}
+                        </div>
+                    </div>
+            `;
+
+            if (reviewerQuestion && reviewerQuestion !== 'null') {
+                html += `
+                    <div class="mb-3">
+                        <label class="form-label text-muted font-weight-bold" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8 !important;">Reviewer Question</label>
+                        <div class="p-3 rounded" style="background: rgba(99, 102, 241, 0.12); border-left: 3px solid #6366f1; color: #e0e7ff; font-style: italic;">
+                            "${reviewerQuestion}"
+                        </div>
+                    </div>
+                `;
+            }
+
+            html += `
+                <div class="mb-3 mt-3">
+                    <label class="form-label text-muted font-weight-bold" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8 !important;">Guidance & Technical Rationale</label>
+                    <div class="p-3 rounded" style="background: rgba(15, 23, 42, 0.4); border: 1px solid rgba(255,255,255,0.1); line-height: 1.6; color: #cbd5e1;">
+                        ${explanation}
+                    </div>
+                </div>
+            `;
+
+            if (beforeAfterHtml) {
+                html += `
+                    <div class="mb-3">
+                        <label class="form-label text-muted font-weight-bold" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8 !important;">Before & After Comparison</label>
+                        ${beforeAfterHtml}
+                    </div>
+                `;
+            }
+
+            if (bestPracticesHtml) {
+                html += `
+                    <div class="mb-3">
+                        <label class="form-label text-muted font-weight-bold" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8 !important;">Best Practices</label>
+                        <div class="p-3 rounded" style="background: rgba(16, 185, 129, 0.08); border-left: 3px solid #10b981;">
+                            ${bestPracticesHtml}
+                        </div>
+                    </div>
+                `;
+            }
+
+            if (templateSnippet) {
+                html += `
+                    <div class="mb-3">
+                        <label class="form-label text-muted font-weight-bold" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8 !important;">Recommended Markdown Template</label>
+                        <div class="position-relative">
+                            <pre class="p-3 rounded font-monospace small" style="background: #0f172a; color: #a5f3fc; border: 1px solid rgba(255,255,255,0.1); overflow-x: auto;">${templateSnippet}</pre>
+                            <button class="btn btn-sm btn-outline-info position-absolute top-0 end-0 m-2" onclick="navigator.clipboard.writeText(\`${templateSnippet.replace(/`/g, '\\`')}\`); alert('Template copied to clipboard!');">
+                                <i class="fas fa-copy me-1"></i> Copy
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+
+            if (styleGuideRef) {
+                html += `
+                    <div class="mt-4 p-3 rounded" style="background: rgba(148, 163, 184, 0.08); border-left: 4px solid #06b6d4;">
+                        <div class="d-flex align-items-center mb-1">
+                            <i class="fas fa-book text-info me-2"></i>
+                            <strong style="font-size: 0.95rem; color: #38bdf8;">Style Guide Reference (RAG):</strong>
+                        </div>
+                        <div style="font-size: 0.88rem; color: #e2e8f0;">
+                            ${styleGuideRef}
+                        </div>
+                    </div>
+                `;
+            }
+
+            html += `
+                <div class="mt-4 pt-3 d-flex justify-content-end gap-2" style="border-top: 1px solid rgba(255,255,255,0.1);">
+                    <button type="button" class="btn btn-sm btn-outline-secondary text-white px-4" style="border-color: rgba(255,255,255,0.2);" onclick="document.getElementById('suggestionModal').style.display='none'">Close</button>
+                </div>
+            </div>`;
+
+            textDiv.innerHTML = html;
         }
 
         async function applyManualFix(sentenceIndex, feedbackKey) {
@@ -4887,6 +5198,261 @@
                         console.error('Error resetting settings:', error);
                     });
             }
+        }
+        
+        // --- DOCUMENTATION HEALTH RISK RENDERER ---
+        function renderRiskResults(riskData, documentReview = null) {
+            const card = document.getElementById('riskAnalyzerCard');
+            if (!riskData || !riskData.risks) {
+                card.style.display = 'none';
+                return;
+            }
+            card.style.display = 'block';
+
+            const risks = riskData.risks;
+            const mapping = {
+                "procedure_risk": "Procedure Risk",
+                "readability_risk": "Readability",
+                "visual_risk": "Visual Support",
+                "navigation_risk": "Navigation",
+                "translation_risk": "Translation",
+                "terminology_risk": "Terminology"
+            };
+
+            let totalScore = 0;
+            let categoriesHtml = '';
+            let recommendationsHtml = '';
+            let recommendationsList = [];
+
+            for (const [key, displayName] of Object.entries(mapping)) {
+                const data = risks[key] || {};
+                const score = data.score || 0;
+                const level = data.risk_level || "LOW";
+                const reasons = data.reasons || [];
+                
+                totalScore += score;
+
+                let badgeClass = 'bg-success';
+                if (level === 'HIGH') badgeClass = 'bg-danger';
+                else if (level === 'MEDIUM') badgeClass = 'bg-warning text-dark';
+
+                categoriesHtml += `
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span>${displayName}</span>
+                        <span class="badge ${badgeClass}">${level}</span>
+                    </div>
+                `;
+
+                if (level !== 'LOW') {
+                    reasons.forEach(reason => {
+                        let suggestion = typeof reason === 'string' ? reason : (reason.message || reason.suggestion || '');
+                        let targetId = typeof reason === 'string' ? null : (reason.target_id || reason.targetId || null);
+                        
+                        if (suggestion.includes("Missing") || suggestion.includes("No ")) {
+                            suggestion = suggestion.replace("Missing", "Add").replace("No ", "Provide ");
+                        }
+                        recommendationsHtml += `<li>${suggestion}</li>`;
+                        recommendationsList.push({ category: displayName, suggestion: suggestion, targetId: targetId });
+                    });
+                }
+            }
+            
+            // Add Document Review Gate issues
+            if (documentReview && documentReview.issues) {
+                documentReview.issues.forEach(issue => {
+                    let catName = issue.category.charAt(0).toUpperCase() + issue.category.slice(1);
+                    recommendationsList.push({
+                        category: catName + " Issue",
+                        suggestion: issue.message,
+                        targetId: issue.target_id || null,
+                        issueId: issue.id || null,
+                        reviewerQuestion: issue.reviewer_question || null,
+                        severity: issue.severity || 'major'
+                    });
+                });
+            }
+
+            const avgScore = totalScore / Object.keys(mapping).length;
+            let overallLevel = "LOW";
+            let overallBadge = "bg-success";
+            if (avgScore > 60) {
+                overallLevel = "HIGH";
+                overallBadge = "bg-danger";
+            } else if (avgScore > 30) {
+                overallLevel = "MEDIUM";
+                overallBadge = "bg-warning text-dark";
+            }
+
+            document.getElementById('overallRiskScore').textContent = Math.round(avgScore) + '/100';
+            document.getElementById('overallRiskLevel').className = `badge ${overallBadge}`;
+            document.getElementById('overallRiskLevel').textContent = overallLevel + ' RISK';
+
+            document.getElementById('riskCategoriesList').innerHTML = categoriesHtml;
+
+            if (recommendationsHtml === '') {
+                recommendationsHtml = '<li><i class="fas fa-check-circle text-success me-1"></i> No major risks detected.</li>';
+            }
+            document.getElementById('riskRecommendationsList').innerHTML = recommendationsHtml;
+
+            // Inject into the Document Issues sidebar on the right
+            if (recommendationsList.length > 0) {
+                const documentIssuesContent = document.getElementById('documentIssuesContent') || document.getElementById('feedbackContent');
+                const h5 = documentIssuesContent.querySelector('h5');
+                
+                let docRiskCards = `<div class="document-level-risks mb-4">
+                    <h6 class="text-warning border-bottom border-warning pb-2"><i class="fas fa-shield-alt"></i> Holistic Document Risks</h6>`;
+                
+                recommendationsList.forEach(rec => {
+                    const targetIdParam = rec.targetId ? `'${rec.targetId}'` : 'null';
+                    const issueIdParam = rec.issueId ? `'${rec.issueId}'` : 'null';
+                    const revQParam = rec.reviewerQuestion ? `'${rec.reviewerQuestion.replace(/'/g, "\\'").replace(/\n/g, "\\n")}'` : 'null';
+
+                    docRiskCards += `
+                    <div class="feedback-item p-3 mb-2 rounded shadow-sm clickable-doc-issue"
+                         style="cursor: pointer; transition: all 0.2s ease; border-left: 4px solid #f59e0b; background: #ffffff;"
+                         onmouseenter="this.classList.add('highlighted'); highlightRiskEvidence('${rec.category}', '${rec.suggestion.replace(/'/g, "\\'")}', ${targetIdParam})"
+                         onmouseleave="this.classList.remove('highlighted'); clearRiskEvidence()"
+                         onclick="openDocumentIssueModal('${rec.category.replace(/'/g, "\\'")}', '${rec.suggestion.replace(/'/g, "\\'")}', ${targetIdParam}, ${issueIdParam}, ${revQParam})">
+                        <div class="d-flex align-items-start justify-content-between">
+                            <div class="d-flex align-items-start">
+                                <i class="fas fa-exclamation-triangle text-warning mt-1 me-2"></i>
+                                <div>
+                                    <strong class="text-dark">${rec.category}:</strong> <span class="text-dark">${rec.suggestion}</span>
+                                    <div class="mt-2 d-flex align-items-center justify-content-between gap-2">
+                                        <span class="text-muted small"><i class="fas fa-mouse-pointer me-1"></i>Hover to highlight</span>
+                                        <span class="badge bg-warning bg-opacity-20 text-dark border border-warning border-opacity-50"><i class="fas fa-magic me-1"></i>View Guidance</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+                });
+                
+                docRiskCards += `</div>`;
+                
+                if (h5) {
+                    h5.insertAdjacentHTML('afterend', docRiskCards);
+                } else {
+                    documentIssuesContent.insertAdjacentHTML('afterbegin', docRiskCards);
+                }
+            }
+        }
+
+        // --- INTELLIGENT CONTEXT HIGHLIGHTER ---
+        function highlightRiskEvidence(category, suggestion, targetId = null) {
+            const doc = document.getElementById('documentContent');
+            const str = suggestion.toLowerCase();
+            let found = false;
+
+            clearRiskEvidence(); // Clear any existing
+
+            // 0. PRECISE DOM TARGETING (New Architecture)
+            if (targetId) {
+                const target = document.getElementById(targetId);
+                if (target) {
+                    target.classList.add('evidence-highlight');
+                    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return;
+                }
+            }
+
+            // 1. DUPLICATE HEADINGS
+            if (str.includes('duplicate heading')) {
+                const headings = Array.from(doc.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+                const textMap = {};
+                headings.forEach(h => {
+                    const txt = h.textContent.trim().toLowerCase();
+                    if (!textMap[txt]) textMap[txt] = [];
+                    textMap[txt].push(h);
+                });
+                for (const [txt, els] of Object.entries(textMap)) {
+                    if (els.length > 1) {
+                        els.forEach(el => { el.classList.add('evidence-highlight'); found = true; });
+                    }
+                }
+            }
+            
+            // 2. LONG SECTION WITHOUT SUB-HEADINGS
+            else if (str.includes('long section') || str.includes('sub-heading')) {
+                const container = doc.querySelector('.original-content');
+                if (container) {
+                    let currentBlock = [];
+                    let maxBlock = [];
+                    let currentLength = 0;
+                    let maxLength = 0;
+                    
+                    Array.from(container.children).forEach(child => {
+                        if (['H1','H2','H3','H4','H5','H6', 'UL', 'OL', 'BLOCKQUOTE', 'TABLE', 'PRE'].includes(child.tagName)) {
+                            if (currentLength > maxLength) {
+                                maxLength = currentLength;
+                                maxBlock = [...currentBlock];
+                            }
+                            currentBlock = [];
+                            currentLength = 0;
+                        } else {
+                            currentBlock.push(child);
+                            currentLength += Math.max(1, Math.ceil(child.textContent.length / 80));
+                        }
+                    });
+                    
+                    if (currentLength > maxLength) {
+                        maxLength = currentLength;
+                        maxBlock = [...currentBlock];
+                    }
+                    
+                    if (maxBlock.length > 0) {
+                        maxBlock.forEach(el => { el.classList.add('evidence-highlight'); found = true; });
+                    }
+                }
+            }
+
+            // 3. SENTENCE LENGTH / READABILITY
+            else if (str.includes('exceed 20 words') || str.includes('exceed')) {
+                const sentences = doc.querySelectorAll('.sentence-highlight');
+                sentences.forEach(s => {
+                    const textContext = s.textContent;
+                    // Ignore markdown tables which don't have periods and get treated as giant run-on sentences
+                    if (!textContext.includes('|')) {
+                        const words = textContext.trim().split(/\s+/).filter(w => w.length > 0);
+                        if (words.length > 20) {
+                            s.classList.add('evidence-highlight');
+                            found = true;
+                        }
+                    }
+                });
+            }
+            
+            // 3.5 PASSIVE VOICE
+            else if (str.includes('passive voice')) {
+                if (window.currentSentences) {
+                    window.currentSentences.forEach((data, i) => {
+                        if (data.feedback && data.feedback.some(f => 
+                            (f.issue_type && f.issue_type.toLowerCase().includes('passive')) || 
+                            (f.message && f.message.toLowerCase().includes('passive')))) {
+                            const span = doc.querySelector(`.sentence-highlight[data-sentence-index="${i}"]`);
+                            if (span) { span.classList.add('evidence-highlight'); found = true; }
+                        }
+                    });
+                }
+            }
+
+            // FALLBACK: Pulse entire document
+            if (!found) {
+                doc.classList.add('holistic-risk-highlight');
+            } else {
+                // Scroll to the first highlighted evidence
+                const first = doc.querySelector('.evidence-highlight');
+                if (first) {
+                    first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+        }
+
+        function clearRiskEvidence() {
+            document.getElementById('documentContent').classList.remove('holistic-risk-highlight');
+            document.querySelectorAll('.evidence-highlight').forEach(el => {
+                el.classList.remove('evidence-highlight');
+            });
         }
     </script>
     <div id="loadingOverlay" style="display:none;">

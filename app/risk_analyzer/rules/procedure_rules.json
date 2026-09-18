@@ -1,0 +1,11 @@
+{
+  "procedure_risk": {
+    "missing_validation": 25,
+    "missing_prerequisites": 20,
+    "missing_rollback": 15,
+    "missing_warning": 10,
+    "missing_example": 15,
+    "long_procedure_threshold": 12,
+    "long_procedure_penalty": 15
+  }
+}

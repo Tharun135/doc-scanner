@@ -6,8 +6,8 @@ Test script to verify the updated capital letter rule excludes technical codes
 import sys
 import os
 
-# Add the current directory to Python path so we can import app modules
-sys.path.insert(0, os.path.dirname(__file__))
+# Add the project root directory to Python path so we can import app modules
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 # Import the grammar rules check function directly
 from app.rules.grammar_rules import check
@@ -18,6 +18,9 @@ def test_capital_letter_rule():
     test_cases = [
         # Technical codes that should NOT trigger the rule
         ("ie/d/j/simatic/v1/slmp1/dp/r//default", False),
+        ("ie/m/j/simatic/v1/iec1041/dp for IEC 60870-5-104 metadata", False),
+        ("ie/d/j/simatic/v1/iec1041/dp/# for IEC 60870-5-104 data", False),
+        ("• ie/m/j/simatic/v1/iec1041/dp for IEC 60870-5-104 metadata", False),
         ("api/v1/users/profile", False),
         ("src/components/header.js", False),
         ("config.json", False),
@@ -46,12 +49,12 @@ def test_capital_letter_rule():
     
     for i, (test_text, should_trigger) in enumerate(test_cases, 1):
         suggestions = check(test_text)
-        capital_suggestions = [s for s in suggestions if "Start sentences with a capital letter" in s]
+        capital_suggestions = [s for s in suggestions if "Start sentence with a capital letter" in s]
         
         triggered = len(capital_suggestions) > 0
         passed = triggered == should_trigger
         
-        status = "✅ PASS" if passed else "❌ FAIL"
+        status = "[PASS]" if passed else "[FAIL]"
         print(f"{i:2d}. {status} | '{test_text}'")
         
         if not passed:
@@ -65,9 +68,9 @@ def test_capital_letter_rule():
     
     print("=" * 60)
     if all_passed:
-        print("🎉 All tests PASSED! The rule correctly excludes technical codes.")
+        print("All tests PASSED! The rule correctly excludes technical codes.")
     else:
-        print("❌ Some tests FAILED. Check the rule implementation.")
+        print("Some tests FAILED. Check the rule implementation.")
     
     return all_passed
 

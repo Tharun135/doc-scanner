@@ -1,0 +1,9 @@
+{
+  "navigation_risk": {
+    "missing_h1_penalty": 25,
+    "duplicate_headings_penalty": 20,
+    "long_sections_penalty": 15,
+    "low_links_penalty": 10,
+    "long_section_lines_threshold": 40
+  }
+}

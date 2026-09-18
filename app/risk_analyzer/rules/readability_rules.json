@@ -1,0 +1,8 @@
+{
+  "readability_risk": {
+    "high_avg_sentence_length_threshold": 15,
+    "high_avg_sentence_length_penalty": 20,
+    "long_sentence_penalty": 5, 
+    "passive_voice_penalty": 3
+  }
+}

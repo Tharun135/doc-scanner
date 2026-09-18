@@ -1,0 +1,8 @@
+{
+  "visual_risk": {
+    "high_words_per_image_threshold": 300,
+    "high_words_per_image_penalty": 30,
+    "missing_image_for_ui_penalty": 20,
+    "missing_image_for_steps_penalty": 25
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "terminology_risk": {
+    "inconsistent_verbs_penalty": 15,
+    "undefined_acronyms_penalty": 20,
+    "ambiguous_pronouns_penalty": 15
+  }
+}

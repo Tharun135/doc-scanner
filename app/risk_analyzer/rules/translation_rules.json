@@ -1,0 +1,9 @@
+{
+  "translation_risk": {
+    "acronym_density_penalty": 15,
+    "high_word_count_threshold": 1000,
+    "high_word_count_penalty": 20,
+    "unquoted_ui_penalty": 20,
+    "conditional_sentences_penalty": 15
+  }
+}

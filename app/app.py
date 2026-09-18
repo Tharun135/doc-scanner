@@ -341,8 +341,53 @@ def parse_zip(file_stream):
 def parse_docx(file_stream):
     doc = Document(file_stream)
     html_content = ""
+    in_list = False
+    
     for paragraph in doc.paragraphs:
-        html_content += f"<p>{paragraph.text}</p>"
+        text = paragraph.text.strip()
+        if not text:
+            continue
+            
+        style_name = paragraph.style.name if paragraph.style else ""
+        
+        # Check for headings
+        if style_name.startswith('Heading'):
+            if in_list:
+                html_content += "</ol>\n"
+                in_list = False
+                
+            level = style_name[-1] if style_name[-1].isdigit() else "1"
+            html_content += f"<h{level}>{text}</h{level}>\n"
+            
+        # Check for lists structurally or via heuristics
+        elif 'List' in style_name or re.match(r'^(\d+\.|-|\*|•)\s+', text):
+            if not in_list:
+                html_content += "<ol>\n"
+                in_list = True
+            
+            clean_text = re.sub(r'^(\d+\.|-|\*|•)\s+', '', text)
+            html_content += f"<li>{clean_text}</li>\n"
+            
+        else:
+            if in_list:
+                html_content += "</ol>\n"
+                in_list = False
+            html_content += f"<p>{text}</p>\n"
+            
+    if in_list:
+        html_content += "</ol>\n"
+        
+    # Extract tables at the end for structural reference detection
+    if hasattr(doc, 'tables') and doc.tables:
+        for table in doc.tables:
+            html_content += "<table>\n"
+            for row in table.rows:
+                html_content += "<tr>\n"
+                for cell in row.cells:
+                    html_content += f"<td>{cell.text.strip()}</td>\n"
+                html_content += "</tr>\n"
+            html_content += "</table>\n"
+            
     return html_content
 
 def parse_doc(file_stream):
@@ -371,10 +416,48 @@ def parse_pdf(file_stream):
     try:
         reader = PyPDF2.PdfReader(file_stream)
         html_content = ""
+        in_list = False
+        
         for page in reader.pages:
             page_text = page.extract_text() or ""
-            for paragraph in page_text.split("\n\n"):
-                html_content += f"<p>{paragraph}</p>"
+            lines = page_text.split('\n')
+            
+            for line in lines:
+                line = line.strip()
+                if not line:
+                    continue
+                
+                # Heuristic 1: Headings (Short, Title Case or ALL CAPS, no period)
+                words = line.split()
+                is_short = len(words) <= 10
+                is_title_case = line.istitle() or line.isupper()
+                no_period = not line.endswith('.')
+                
+                # Heuristic 2: Lists
+                is_list_item = re.match(r'^(\d+\.|-|\*|•)\s+', line)
+                
+                if is_short and (is_title_case or no_period) and not is_list_item and len(line) > 3:
+                    if in_list:
+                        html_content += "</ol>\n"
+                        in_list = False
+                    html_content += f"<h2>{line}</h2>\n"
+                    
+                elif is_list_item:
+                    if not in_list:
+                        html_content += "<ol>\n"
+                        in_list = True
+                    clean_text = re.sub(r'^(\d+\.|-|\*|•)\s+', '', line)
+                    html_content += f"<li>{clean_text}</li>\n"
+                    
+                else:
+                    if in_list:
+                        html_content += "</ol>\n"
+                        in_list = False
+                    html_content += f"<p>{line}</p>\n"
+                    
+        if in_list:
+            html_content += "</ol>\n"
+            
         return html_content
     except Exception as e:
         return f"Error reading PDF: {str(e)}"
@@ -733,6 +816,14 @@ def upload_file():
                 progress_tracker.fail_session(room_id, error_msg)
             return jsonify({"error": error_msg}), 400
         
+        # ADD IDs TO BLOCKS FOR PRECISE DOM TARGETING
+        soup_for_ids = BeautifulSoup(html_content, 'html.parser')
+        block_elements = soup_for_ids.find_all(['p', 'ol', 'ul', 'table', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div'])
+        for idx, block in enumerate(block_elements):
+            if not block.get('id'):
+                block['id'] = f"doc-block-{idx}"
+        html_content = str(soup_for_ids)
+        
         # 🚧 DOCUMENT REVIEW GATE - Reviewer-first analysis
         # ⚠️ NON-NEGOTIABLE: This must happen AFTER parsing, BEFORE sentence extraction
         # 
@@ -969,6 +1060,18 @@ def upload_file():
         from core.structural_analyzer import analyze_document_structure
         structural_insights = analyze_document_structure(sentence_data, document_review.document_type)
 
+        # 🎯 RISK ANALYSIS: Analyze overall documentation health
+        from .risk_analyzer.engine import RiskAnalyzerEngine
+        from .risk_analyzer.parsers.html_to_markdown import convert_html_to_markdown
+        
+        try:
+            markdown_for_risk = convert_html_to_markdown(html_content)
+            risk_engine = RiskAnalyzerEngine()
+            risk_results = risk_engine.analyze(markdown_for_risk, html_content, document_review.document_type)
+        except Exception as e:
+            logger.error(f"Error analyzing document risk: {e}")
+            risk_results = None
+
         aggregated_report = {
             "totalSentences": total_sentences,
             "totalWords": len(plain_text.split()),
@@ -977,7 +1080,9 @@ def upload_file():
             "analysis_scope": document_review.analysis_scope,
             "document_type": document_review.document_type,
             "analyzed_sentences": analyzed_count,
-            "structural_insights": structural_insights # NEW: Holistic block feedback
+            "structural_insights": structural_insights,
+            "risk_results": risk_results,
+            "document_review": asdict(document_review)
         }
 
         # Complete progress tracking

@@ -69,32 +69,33 @@ def check(content):
                 suggestions.append("Check subject–verb agreement - singular verb with plural subject")
 
         # Example 2: Sentence starts with lowercase (skip markdown info blocks and technical codes)
-        if sent.text[0].islower():
-            sent_text = sent.text.strip()
+        cleaned_text = sent.text.strip('•\t\r\n "-`*')
+        if cleaned_text and cleaned_text[0].islower():
+            sent_text = cleaned_text
             
             # Skip markdown info/note syntax like: info "NOTICE", warning "TEXT", etc.
-            if re.match(r'^\s*(info|warning|note|tip|caution)\s*"', sent_text, re.IGNORECASE):
+            if re.match(r'^\s*(info|warning|note|tip|caution)\b', sent_text, re.IGNORECASE):
                 continue
                 
             # Skip technical documentation patterns: id: description, vals: description, etc.
             if re.match(r'^[a-z][a-z0-9_]*\s*:\s*', sent_text, re.IGNORECASE):
                 continue
                 
-            # Skip technical codes, paths, URLs, and identifiers
-            # Pattern examples: ie/d/j/simatic/v1/slmp1/dp/r//default, api/v1/users, src/main.js
-            if re.match(r'^[a-z][a-z0-9]*(/[a-z0-9_\-\.]*)+/?$', sent_text, re.IGNORECASE):
+            # Skip technical codes, topic paths, URLs, and identifiers
+            # Pattern examples: ie/d/j/simatic/v1/slmp1/dp/r//default, ie/d/j/simatic/v1/iec1041/dp/# for IEC..., api/v1/users, src/main.js
+            if re.match(r'^[a-z0-9_\-.]+(/[a-z0-9_\-\.\#\+\$\{\}\*]+)+', sent_text, re.IGNORECASE):
                 continue
                 
             # Skip file paths with extensions: file.txt, config.json, etc.
-            if re.match(r'^[a-z][a-z0-9_\-]*\.[a-z0-9]+$', sent_text, re.IGNORECASE):
+            if re.match(r'^[a-z][a-z0-9_\-]*\.[a-z0-9]+', sent_text, re.IGNORECASE):
                 continue
                 
             # Skip code identifiers: variable.method(), object.property
-            if re.match(r'^[a-z][a-z0-9_]*\.[a-z0-9_\.()]*$', sent_text, re.IGNORECASE):
+            if re.match(r'^[a-z][a-z0-9_]*\.[a-z0-9_\.()]*', sent_text, re.IGNORECASE):
                 continue
                 
             # Skip URLs: http://example.com, https://api.com/path, ftp://files.com
-            if re.match(r'^(https?|ftp)://', sent_text, re.IGNORECASE):
+            if re.match(r'^(https?|ftp|file)://', sent_text, re.IGNORECASE):
                 continue
                 
             suggestions.append("Start sentence with a capital letter")
