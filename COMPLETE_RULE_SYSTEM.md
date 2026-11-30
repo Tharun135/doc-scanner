@@ -63,7 +63,7 @@
 | 23 | TABLE_001 | 🔴 Error | Table | Empty table cells block translation |
 | 24 | TABLE_002 | 🟡 Warning | Table | Merged cells (colspan/rowspan) |
 | 25 | TRANS_001 | 🟡 Warning | Translation | Idioms ("at the end of the day") |
-| 26 | TRANS_002 | 🔵 Info | Translation | Vague quantities ("multiple", "various") |
+| 26 | TRANS_002 | 🔵 Info | Translation | Vague quantities ("various", "several", "numerous", "many") |
 | 27 | CONSIST_001 | 🔴 Error | Consistency | UI verb capitalization (Click vs click) |
 
 ### Severity Distribution:

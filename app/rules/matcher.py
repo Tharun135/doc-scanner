@@ -9,6 +9,13 @@ from typing import List, Dict, Any
 
 logger = logging.getLogger(__name__)
 
+# "To <goal>, <imperative verb> ..." is an accepted procedural-step form, so IMPERATIVE_* must not flag it
+_GOAL_CLAUSE_STEP = re.compile(
+    r'^(?:To|In order to)\s+[a-z][^,]*,\s*'
+    r'(?:click|select|enter|open|enable|disable|configure|type|press|verify|navigate|go|create|add|delete|remove|save|deploy|run|start|stop|check|choose|set)\b',
+    re.IGNORECASE,
+)
+
 def apply_rules(sentence: str, rules: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Apply all rules to a sentence and return violations.
@@ -51,6 +58,10 @@ def apply_rules(sentence: str, rules: List[Dict[str, Any]]) -> List[Dict[str, An
         try:
             pattern = rule.get("regex", "")
             if not pattern:
+                continue
+
+            if str(rule.get("rule_id", "")).upper().startswith("IMPERATIVE") \
+                    and _GOAL_CLAUSE_STEP.match(sentence.strip()):
                 continue
             
             # Perform case-insensitive regex search on the MASKED sentence

@@ -202,21 +202,11 @@
   {
     "rule_id": "TRANS_002",
     "category": "translation",
-    "regex": "\\bvarious\\b|\\bdifferent\\b",
+    "regex": "\\bvarious\\b|\\bseveral\\b|\\bnumerous\\b|\\bmany\\b",
     "severity": "info",
     "message": "Ambiguous quantity. Specify amount/context.",
     "suggestion": "Replace with measurable or specific value.",
-    "example_violation": "The device supports multiple modes.",
+    "example_violation": "The device supports various modes.",
     "example_correction": "The device supports three modes."
-  },
-  {
-    "rule_id": "CONSIST_001",
-    "category": "consistency",
-    "regex": "(Click\\s\\w+.*\\bselect\\b)|(Select\\s\\w+.*\\bclick\\b)",
-    "severity": "error",
-    "message": "UI action verbs should be consistent (do not mix 'Click' and 'Select').",
-    "suggestion": "Use one verb form consistently: Click or Select.",
-    "example_violation": "Click Save. then select Exit.",
-    "example_correction": "Click Save. Click Exit."
   }
 ]

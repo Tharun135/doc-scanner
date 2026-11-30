@@ -64,10 +64,6 @@ def check(content):
             if TITLE_UTILS_AVAILABLE and is_title_or_heading(token.sent.text.strip(), content):
                 continue
                 
-            # Example: flagging ambiguous abbreviations
-            if token.text.upper() in ["GUI", "API", "DB"]:
-                suggestions.append(f"Spell out abbreviation '{token.text}' at first use.")
-
             if token.text.lower() == "setup":
                 # Only flag as wrong if used as a VERB and has no compound relation (like "Setup documentation")
                 if token.pos_ == "VERB":

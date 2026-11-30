@@ -26,7 +26,7 @@ RULE_REMEDIATIONS = [
         ],
         "good_examples": [
             "The system starts the service.",
-            "The system saves the file automatically.",
+            "The system supports various protocols.",
             "The dashboard displays the results."
         ],
         "fix_instruction": (
@@ -683,16 +683,16 @@ RULE_REMEDIATIONS = [
         "id": "TRANS_002",
         "category": "Translation & Consistency",
         "severity": "warning",
-        "rule": "Ambiguous quantity words (various, multiple, different, several) must be replaced with specific values.",
+        "rule": "Ambiguous quantity words (various, several, numerous, many) must be replaced with specific values.",
         "why": (
             "Vague quantifiers are untestable and unverifiable. 'Various settings' — how many? "
             "Which ones? In regulated industries (IEC, ISO, FDA), documentation must be "
             "precise enough to serve as a reference without additional interpretation."
         ),
-        "detection_pattern": ["various", "multiple", "several", "different", "numerous", "many"],
+        "detection_pattern": ["various", "several", "numerous", "many"],
         "bad_examples": [
             "Various configuration options are available.",
-            "The system supports multiple protocols.",
+            "The system supports various protocols.",
             "Several parameters must be set before deployment."
         ],
         "good_examples": [
@@ -703,7 +703,7 @@ RULE_REMEDIATIONS = [
         "fix_instruction": (
             "Replace the vague quantifier with: (a) the exact count, (b) an explicit list, "
             "or (c) a cross-reference to a table that enumerates all items. "
-            "If the count is genuinely variable, write 'one or more' instead of 'multiple'."
+            "If the count varies by configuration, state the condition that determines the count."
         ),
     },
 

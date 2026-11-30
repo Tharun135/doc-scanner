@@ -94,7 +94,7 @@
 |---------|----------|---------------------|-------------|
 | PVERB_001 | 🟡 Warning | 7.1: Phrasal Verbs | Phrasal verbs resist translation |
 | TRANS_001 | 🟡 Warning | 7.2: Idioms | Idioms harm localization |
-| TRANS_002 | 🔵 Info | 7.3: Ambiguity | Vague quantities ("multiple", "various") |
+| TRANS_002 | 🔵 Info | 7.3: Ambiguity | Vague quantities ("various", "several", "numerous", "many") |
 
 ---
 

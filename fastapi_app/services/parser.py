@@ -169,6 +169,11 @@ class DocumentParser:
         """Parse plain text files (TXT, MD, AsciiDoc)."""
         with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
             text = f.read()
+
+        if file_path.suffix.lower() == '.md':
+            from core.processors.markdown_ast_parser import parse_markdown_ast
+            _, prose_blocks = parse_markdown_ast(text)
+            text = '\n\n'.join(b.restored_text() for b in prose_blocks) or text
         
         return {
             'text': text,

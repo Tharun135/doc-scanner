@@ -133,8 +133,8 @@ RULE_EMBED_TEMPLATES = {
         "Bad: 'At the end of the day, the device restarts.' Good: 'Finally, the device restarts.'"
     ),
     "TRANS_002": (
-        "Replace ambiguous quantity words like various, multiple, different with specific values or context. "
-        "Bad: 'The device supports multiple modes.' Good: 'The device supports three modes.'"
+        "Replace ambiguous quantity words like various, several, numerous, many with specific values or context. "
+        "Bad: 'The device supports various modes.' Good: 'The device supports three modes.'"
     ),
     "CONSIST_001": (
         "Use UI action verbs consistently within the same procedure. Do not mix Click and Select. "

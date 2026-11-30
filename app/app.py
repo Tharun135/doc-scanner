@@ -84,10 +84,28 @@ def extract_sentences_with_html_preservation(html_content):
         tag_name = element.name # p, h1, etc.
         
         # Get the plain text version for analysis with a space separator to preserve word boundaries
-        element_text = element.get_text(separator=' ')
-        
-        # Split the text into sentences (using simple regex since spacy is removed)
-        raw_fragments = [s.strip() for s in re.split(r'(?<=[.!?])\s+', element_text) if s.strip()]
+        # Code blocks are never prose
+        if element.find_parent(['pre']) or element.name == 'pre':
+            continue
+
+        # Mask inline code so sentence splitting can't break inside it; restored below
+        masked_soup = BeautifulSoup(element_html, "html.parser")
+        code_map = {}
+        for idx_c, code_tag in enumerate(masked_soup.find_all('code')):
+            placeholder = f"CODETOKEN{idx_c}X"
+            code_map[placeholder] = code_tag.get_text()
+            code_tag.replace_with(placeholder)
+        element_text = masked_soup.get_text(separator=' ')
+
+        # Split into sentences, but not after common abbreviations ("Fig. 1", "e.g. foo")
+        raw_fragments = [s.strip() for s in re.split(
+            r'(?<![A-Za-z]\.[A-Za-z])(?<!\bFig)(?<!\bNo)(?<!\bvs)(?<!\betc)(?<=[.!?])\s+(?!\d)', element_text) if s.strip()]
+        raw_fragments = [
+            re.sub(r'CODETOKEN\d+X', lambda m: code_map.get(m.group(0), m.group(0)), f)
+            for f in raw_fragments
+        ]
+        element_text = re.sub(r'\s+', ' ', re.sub(r'CODETOKEN\d+X', lambda m: code_map.get(m.group(0), m.group(0)), element_text)).strip()
+        raw_fragments = [re.sub(r'\(\s+', '(', re.sub(r'\s+([.,;:!?]+(?=\s|$)|\))', r'\1', re.sub(r'\s+', ' ', f))) for f in raw_fragments]
 
         # 🔗 MERGING STEP: Unify technical fragments (e.g. "Label: Content")
         merged_fragments = []
@@ -175,7 +193,7 @@ def find_html_fragment_for_sentence(element_html, sentence_text, full_text):
                 # Try to map this back to HTML by looking for text patterns
                 # For now, if we can find the exact sentence text in the HTML, return it with any inline tags
                 html_str = str(temp_element)
-                if sentence_text.strip() in html_str:
+                if sentence_text.strip():
                     # Look for the sentence with potential HTML tags
                 # Ensure we handle multiple occurrences of the same text
                     # Create a pattern that allows HTML tags within the sentence
@@ -194,6 +212,9 @@ def find_html_fragment_for_sentence(element_html, sentence_text, full_text):
                         match = re.search(pattern, html_str, re.IGNORECASE | re.DOTALL)
                         if match:
                             match_text = match.group(0)
+                            wrapper_open = html_str[:html_str.find('>') + 1]
+                            if match_text.startswith(wrapper_open):
+                                match_text = match_text[len(wrapper_open):]
                             # Loosened sanity check to allow for technical merged sentences
                             # Ratio increased to 2.5x, word delta increased to 10 for complex technical lists
                             if len(match_text) < len(sentence_text) * 2.5:
@@ -381,7 +402,8 @@ def parse_pdf(file_stream):
 
 def parse_md(content_bytes):
     md_text = content_bytes.decode("utf-8", errors="replace")
-    html_text = markdown.markdown(md_text)
+    from core.processors.markdown_ast_parser import parse_markdown_ast
+    html_text, _ = parse_markdown_ast(md_text)
     return html_text
 
 def parse_adoc(content_bytes):
@@ -406,7 +428,7 @@ def load_rules():
     ignore_files = {
         'analytics.py', 'batch_processor.py', 'rag_rule_helper.py',
         'title_utils.py', 'rule_remediations.py', 'verb_tense.py',
-        'anaphora_resolution.py', 'matcher.py', 'nominalizations.py'
+        'anaphora_resolution.py', 'matcher.py', 'nominalizations.py', 'sentence_fixer.py'
     }
     
     for filename in os.listdir(rules_folder):
@@ -829,6 +851,11 @@ def upload_file():
             
             # 🚧 GATED ANALYSIS - Only analyze if needed
             should_analyze = should_analyze_sentence(index, plain_text_sentence, document_review)
+
+            # Short unpunctuated table cells are labels or values, not sentences
+            if sent.tag_name in ('td', 'th') and len(plain_text_sentence.split()) <= 4 \
+                    and not plain_text_sentence.rstrip().endswith(('.', '!', '?')):
+                should_analyze = False
             
             if should_analyze:
                 analyzed_count += 1
@@ -1176,11 +1203,37 @@ def ai_suggestion():
                 "score": 1.0
             })
 
+    auto_fix = ""
+    try:
+        from .rules.sentence_fixer import generate_sentence_fix
+        html_sent = data.get('html_sentence', '') or ''
+        tag_name = data.get('tag_name', 'p') or 'p'
+        fix_input_text = _restore_inline_code(html_sent, sentence_context)
+        issue_obj = data.get('issue') if isinstance(data.get('issue'), dict) else {}
+        candidate_ids = [issue_obj.get('rule_id'), issue_obj.get('rule')] + [s.get('rule_id') for s in sources]
+        valid_ids = [str(c) for c in candidate_ids if c and re.fullmatch(r'[A-Za-z]+_\d+', str(c))]
+        # Legacy rules may carry no rule_id, so also try keyword matching on the issue text
+        for candidate in valid_ids + [""]:
+            auto_fix = generate_sentence_fix(fix_input_text, candidate, feedback_text or "", tag_name=tag_name)
+            if auto_fix:
+                break
+    except Exception as e:
+        logger.warning(f"Deterministic fix generation failed: {e}")
+
+    draft = ""
+    if not auto_fix:
+        try:
+            from .rules.sentence_fixer import generate_draft_template
+            draft = generate_draft_template(fix_input_text, feedback_text or "")
+        except Exception as e:
+            logger.warning(f"Draft template generation failed: {e}")
+
     return jsonify({
-        "suggestion": "", # No AI generation
+        "suggestion": auto_fix,
+        "draft": draft,
         "ai_answer": ai_answer,
         "confidence": "high",
-        "method": "community_edition_rag",
+        "method": "rule_engine_fix" if auto_fix else "community_edition_rag",
         "suggestion_id": suggestion_id,
         "sources": sources,
         "context_used": {
@@ -1189,12 +1242,72 @@ def ai_suggestion():
         },
         "note": "Generated using Rule-Based Engine + RAG (Community Edition)",
         "is_semantic_explanation": False,
-        "is_guidance_only": True,
+        "is_guidance_only": not auto_fix,
         "is_reviewer_rationale": is_reviewer_rationale,
         "guidance_category": "readability",
         "semantic_explanation": "",
         "decision_type": ""
     })
+
+
+def _restore_inline_code(html_sent, sentence_context):
+    """Return the sentence with <code> spans turned back into backticks so fixers can mask them."""
+    html_sent = html_sent or ''
+    if '<code' not in html_sent:
+        return sentence_context
+    soup_fix = BeautifulSoup(html_sent, 'html.parser')
+    for c in soup_fix.find_all('code'):
+        c.replace_with(f"`{c.get_text()}`")
+    candidate_text = re.sub(r'\s+', ' ', soup_fix.get_text()).strip()
+    # Only trust the markup-derived text if it matches the analyzed sentence
+    if candidate_text.replace('`', '') == re.sub(r'\s+', ' ', sentence_context).strip():
+        return candidate_text
+    return sentence_context
+
+
+@main.route('/safe_fixes', methods=['POST'])
+def safe_fixes():
+    """Preview deterministic fixes for many sentences at once. Nothing is applied server-side."""
+    from .rules.sentence_fixer import generate_sentence_fix
+
+    data = request.get_json(silent=True) or {}
+    items = data.get('sentences')
+    if not isinstance(items, list) or len(items) > 5000:
+        return jsonify({"error": "sentences must be a list of at most 5000 items"}), 400
+
+    def no_llm(*_args):
+        # Bulk apply is limited to deterministic fixes; model output is never auto-applied
+        return ""
+
+    fixes = []
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get('sentence'), str):
+            continue
+        original = item['sentence']
+        current = _restore_inline_code(item.get('html_sentence'), original)
+        tag_name = item.get('tag_name') or 'p'
+        applied_rules = []
+        for fb in item.get('feedback') or []:
+            if not isinstance(fb, dict):
+                continue
+            rid = str(fb.get('rule_id') or fb.get('rule') or '')
+            if not re.fullmatch(r'[A-Za-z]+_\d+', rid):
+                rid = ''
+            fixed = generate_sentence_fix(current, rid, str(fb.get('message') or ''), llm=no_llm, tag_name=tag_name)
+            if fixed and fixed != current:
+                current = fixed
+                applied_rules.append(rid or 'style')
+        corrected = current.replace('`', '')
+        if applied_rules and corrected.strip() != original.strip():
+            fixes.append({
+                "index": item.get('index'),
+                "original": original,
+                "corrected": corrected,
+                "rules": applied_rules,
+            })
+    return jsonify({"fixes": fixes})
+
+
 @main.route('/suggestion_feedback', methods=['POST'])
 def suggestion_feedback():
     """Record user feedback on AI suggestions."""

@@ -77,20 +77,21 @@ def check(content):
                 continue
                 
             # Skip technical documentation patterns: id: description, vals: description, etc.
-            if re.match(r'^[a-z][a-z0-9_]*\s*:\s*', sent_text, re.IGNORECASE):
+            if re.match(r'^[a-z0-9][a-z0-9_\-\.]*\s*:\s*', sent_text, re.IGNORECASE):
                 continue
                 
-            # Skip technical codes, paths, URLs, and identifiers
-            # Pattern examples: ie/d/j/simatic/v1/slmp1/dp/r//default, api/v1/users, src/main.js
-            if re.match(r'^[a-z][a-z0-9]*(/[a-z0-9_\-\.]*)+/?$', sent_text, re.IGNORECASE):
+            # Skip technical codes, MQTT topics, paths, URLs and identifiers at the start of a sentence
+            # Pattern examples: ie/d/j/simatic/v1/slmp1/dp/r//default, ie/m/j/+/#, api/v1/users, src/main.js
+            lead = sent_text.lstrip('"\'“‘(')
+            # Lower-camel-case names are technical identifiers, not sentence prose
+            if re.match(r'^[a-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*\b', lead):
+                continue
+
+            if re.match(r'^[a-z0-9_\-]+(?:/[a-z0-9_\-\.\+\#\*]*)+', lead, re.IGNORECASE):
                 continue
                 
-            # Skip file paths with extensions: file.txt, config.json, etc.
-            if re.match(r'^[a-z][a-z0-9_\-]*\.[a-z0-9]+$', sent_text, re.IGNORECASE):
-                continue
-                
-            # Skip code identifiers: variable.method(), object.property
-            if re.match(r'^[a-z][a-z0-9_]*\.[a-z0-9_\.()]*$', sent_text, re.IGNORECASE):
+            # Skip file paths / code identifiers: file.txt, config.json, object.method()
+            if re.match(r'^[a-z][a-z0-9_\-]*\.[a-z0-9_\.()]+', lead, re.IGNORECASE):
                 continue
                 
             # Skip URLs: http://example.com, https://api.com/path, ftp://files.com

@@ -12,6 +12,11 @@
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
     <style>
+        /* Markdown admonitions (!!! info / warning) */
+        .admonition { border-left: 4px solid #009999; background: rgba(0, 153, 153, 0.12); padding: 10px 14px; margin: 12px 0; border-radius: 4px; }
+        .admonition.warning, .admonition.caution { border-left-color: #e67e22; background: rgba(230, 126, 34, 0.14); }
+        .admonition.danger { border-left-color: #d9534f; background: rgba(217, 83, 79, 0.14); }
+        .admonition-title { font-weight: 600; margin-bottom: 4px; }
         :root {
             --primary-color: #2A3B5A;
             --secondary-color: #2A9BAA;
@@ -1254,6 +1259,7 @@
                     <div class="d-flex justify-content-between align-items-center">
                         <h4>Document Content & Feedback</h4>
                         <div class="toolbar">
+                            <button id="safeFixesBtn" title="Preview and apply all deterministic fixes"><i class="fas fa-wand-magic-sparkles"></i> Apply safe fixes</button>
                             <button id="exportBtn"><i class="fas fa-download"></i> Export</button>
                         </div>
                     </div>
@@ -3472,6 +3478,28 @@
             return div.innerHTML;
         }
 
+        // Word-level diff (LCS): removed words in red strikethrough, added words in green
+        function wordDiffHtml(oldText, newText) {
+            const a = oldText.trim().split(/\s+/).filter(Boolean);
+            const b = newText.trim().split(/\s+/).filter(Boolean);
+            const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+            for (let i = a.length - 1; i >= 0; i--) {
+                for (let j = b.length - 1; j >= 0; j--) {
+                    dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+                }
+            }
+            const out = [];
+            let i = 0, j = 0;
+            while (i < a.length && j < b.length) {
+                if (a[i] === b[j]) { out.push(escapeHtml(a[i])); i++; j++; }
+                else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push(`<del style="color:#f87171;text-decoration:line-through;">${escapeHtml(a[i++])}</del>`); }
+                else { out.push(`<ins style="color:#34d399;text-decoration:none;font-weight:600;">${escapeHtml(b[j++])}</ins>`); }
+            }
+            while (i < a.length) out.push(`<del style="color:#f87171;text-decoration:line-through;">${escapeHtml(a[i++])}</del>`);
+            while (j < b.length) out.push(`<ins style="color:#34d399;text-decoration:none;font-weight:600;">${escapeHtml(b[j++])}</ins>`);
+            return out.join(' ');
+        }
+
         // Function to add sentence highlighting to HTML content
         function addSentenceHighlighting(content, sentences) {
             let processedContent = content;
@@ -3621,7 +3649,7 @@
 
                 // Step 3: Global fallback if not found after last index
                 if (matchIndex === -1) {
-                    const pattern = words.map(w => w.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')).join('(?:\\s|<[^>]*>|&nbsp;|&#160;|\\u00A0){0,150}?');
+                    const pattern = words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(?:\\s|<[^>]*>|&nbsp;|&#160;|\\u00A0){0,150}?');
                     const regex = new RegExp(pattern, 'i');
                     const match = processedContent.match(regex);
 
@@ -3892,6 +3920,12 @@
                     writing_goals: selectedWritingGoals || ['clarity', 'conciseness'],
                     option_number: optionNumber
                 };
+
+                // Original markup (with <code>) and block type let the server mask code and fix headings
+                const sentIdx = item && Number.isInteger(item.sentence_index) ? item.sentence_index : -1;
+                const currentSentenceObj = (sentIdx >= 0 && window.currentSentences && window.currentSentences[sentIdx]) || {};
+                requestData.html_sentence = currentSentenceObj.html_sentence || '';
+                requestData.tag_name = currentSentenceObj.tag_name || 'p';
 
                 // Add full item if available (for rule authority check)
                 if (item) {
@@ -4283,6 +4317,7 @@
                                         &nbsp;· Editable
                                     </span>
                                 </label>
+                                <div class="p-3 mb-2 rounded" style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.1); line-height: 1.6; color: #e2e8f0;">${wordDiffHtml(sentence, (result.suggestion || '').split('\nWHY:')[0])}</div>
                                 <textarea id="editor_${feedbackKey}" class="form-control" rows="3" style="font-size: 0.95rem; background: #0f172a; color: #f8fafc; border: 1px solid #10b981; line-height: 1.5; box-shadow: 0 0 10px rgba(16,185,129,0.1);">${
                                     // Strip any trailing \nWHY: block that may have leaked from the backend
                                     (() => {
@@ -4356,7 +4391,8 @@
                             </div>
                             <div class="mb-3 mt-4">
                                 <label for="manualFixInput_${sentenceIndex}" class="form-label text-muted font-weight-bold" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8 !important;">Suggest your own fix</label>
-                                <textarea id="manualFixInput_${sentenceIndex}" class="form-control text-white" style="background: rgba(15, 23, 42, 0.4); border: 1px dashed rgba(255, 255, 255, 0.2); border-radius: 6px; resize: vertical;" rows="2" placeholder="Type your corrected sentence here..."></textarea>
+                                <textarea id="manualFixInput_${sentenceIndex}" class="form-control text-white" style="background: rgba(15, 23, 42, 0.4); border: 1px dashed rgba(255, 255, 255, 0.2); border-radius: 6px; resize: vertical;" rows="2" placeholder="Type your corrected sentence here...">${(result.draft || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</textarea>
+                                ${result.draft ? '<div class="mt-1" style="font-size:0.78rem; color:#fbbf24;"><i class="fas fa-pencil-alt me-1"></i>Draft: replace the [bracketed] placeholder with the real detail before applying.</div>' : ''}
                             </div>
                             
                             ${rulesHtml}
@@ -4395,7 +4431,12 @@
             
             const data = aiFeedbackData[feedbackKey];
             if (!data) return;
-            
+
+            if (/\[[^\]]+\]/.test(manualSentence)) {
+                alert("Replace the [bracketed] placeholder with the real detail before applying.");
+                return;
+            }
+
             // Set the manual fix as the suggestion so applyAndTeachAI can pick it up
             if (!data.aiSuggestion) data.aiSuggestion = {};
             data.aiSuggestion.suggestion = manualSentence;
@@ -4423,6 +4464,99 @@
                 }
             });
         }
+
+        // Bulk "Apply safe fixes": deterministic fixes only, previewed and confirmed per sentence
+        let pendingSafeFixes = [];
+
+        function closeSafeFixesModal() {
+            document.getElementById('safeFixesModal').style.display = 'none';
+        }
+
+        async function openSafeFixesPreview() {
+            const sentences = (window.currentSentences || [])
+                .map((s, i) => ({
+                    index: i, sentence: s.sentence, html_sentence: s.html_sentence || '',
+                    tag_name: s.tag_name || 'p', feedback: s.feedback || []
+                }))
+                .filter(s => s.feedback.length > 0 &&
+                    !document.querySelector(`.sentence-highlight.applied-suggestion[data-sentence-index="${s.index}"]`));
+            if (sentences.length === 0) {
+                showErrorToast('No open issues to fix. Upload and analyze a document first.');
+                return;
+            }
+            const loading = showLoadingToast('Checking for safe fixes...');
+            try {
+                const resp = await fetch('/safe_fixes', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sentences })
+                });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                pendingSafeFixes = (await resp.json()).fixes || [];
+            } catch (err) {
+                console.error('safe_fixes failed:', err);
+                showErrorToast('Could not generate safe fixes.');
+                return;
+            } finally {
+                hideLoadingToast(loading);
+            }
+
+            const list = document.getElementById('safeFixesList');
+            if (pendingSafeFixes.length === 0) {
+                list.innerHTML = '<div class="text-center py-4" style="opacity:0.8;">No safe automatic fixes are available. The remaining issues need your review.</div>';
+                document.getElementById('safeFixesSummary').textContent = '';
+                document.getElementById('applySafeFixes').disabled = true;
+            } else {
+                list.innerHTML = pendingSafeFixes.map((f, n) => `
+                    <label class="d-flex gap-3 align-items-start p-3 mb-2 rounded" style="background:rgba(15,23,42,0.5); border:1px solid rgba(255,255,255,0.08); cursor:pointer;">
+                        <input type="checkbox" class="safe-fix-check mt-1" data-n="${n}" checked>
+                        <div style="line-height:1.5; font-size:0.92rem;">
+                            <div>${wordDiffHtml(f.original, f.corrected)}</div>
+                            <small style="opacity:0.65;">${f.rules.map(escapeHtml).join(', ')} &middot; sentence ${Number(f.index) + 1}</small>
+                        </div>
+                    </label>`).join('');
+                document.getElementById('safeFixesSummary').textContent =
+                    `${pendingSafeFixes.length} sentence(s) can be fixed automatically. Review, then apply.`;
+                document.getElementById('applySafeFixes').disabled = false;
+                document.getElementById('safeFixesToggleAll').checked = true;
+            }
+            document.getElementById('safeFixesModal').style.display = 'flex';
+        }
+
+        function applySelectedSafeFixes() {
+            const chosen = [...document.querySelectorAll('.safe-fix-check:checked')]
+                .map(cb => pendingSafeFixes[Number(cb.dataset.n)]);
+            let applied = 0;
+            chosen.forEach(f => {
+                const span = document.querySelector(`.sentence-highlight[data-sentence-index="${f.index}"]`);
+                if (!span) return;
+                span.innerText = f.corrected;
+                span.classList.add('applied-suggestion');
+                span.classList.remove('has-feedback');
+                if (window.currentSentences && window.currentSentences[f.index]) {
+                    window.currentSentences[f.index].sentence = f.corrected;
+                    window.currentSentences[f.index].html_sentence = '';
+                }
+                document.querySelectorAll(`.feedback-item[data-sentence-index="${f.index}"]`).forEach(card => {
+                    card.style.opacity = '0.5';
+                    card.style.textDecoration = 'line-through';
+                    card.style.pointerEvents = 'none';
+                });
+                applied++;
+            });
+            closeSafeFixesModal();
+            if (applied > 0) {
+                showSuccessToast(`Applied ${applied} fix(es). Re-upload to re-check the remaining issues.`);
+            }
+        }
+
+        document.getElementById('safeFixesBtn').addEventListener('click', openSafeFixesPreview);
+        document.getElementById('closeSafeFixesModal').addEventListener('click', closeSafeFixesModal);
+        document.getElementById('cancelSafeFixes').addEventListener('click', closeSafeFixesModal);
+        document.getElementById('applySafeFixes').addEventListener('click', applySelectedSafeFixes);
+        document.getElementById('safeFixesToggleAll').addEventListener('change', (e) => {
+            document.querySelectorAll('.safe-fix-check').forEach(cb => { cb.checked = e.target.checked; });
+        });
 
         // Export functionality - Enhanced with PDF/Word Support & Detailed Data
         document.getElementById('exportBtn').addEventListener('click', async () => {
@@ -4938,6 +5072,28 @@
             </div>
 
             <!-- ETA Info Removed -->
+        </div>
+    </div>
+    <!-- Safe fixes preview modal -->
+    <div id="safeFixesModal"
+        style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(15,23,42,0.6); backdrop-filter:blur(8px); z-index:10000; align-items:center; justify-content:center;">
+        <div class="card p-0 shadow-lg"
+            style="background:#1e293b; color:#f8fafc; border:1px solid rgba(255,255,255,0.1); border-radius:16px; width:100%; max-width:760px; max-height:85vh; overflow:hidden; display:flex; flex-direction:column;">
+            <div class="px-4 py-3 d-flex justify-content-between align-items-center" style="border-bottom:1px solid rgba(255,255,255,0.1);">
+                <div>
+                    <h5 class="mb-0" style="font-size:1.1rem;">Apply safe fixes</h5>
+                    <small id="safeFixesSummary" style="opacity:0.8;"></small>
+                </div>
+                <button id="closeSafeFixesModal" style="background:none; border:none; color:#94a3b8; font-size:1.5rem; line-height:1; padding:0; cursor:pointer;">&times;</button>
+            </div>
+            <div id="safeFixesList" style="padding:1rem 1.5rem; overflow-y:auto; flex:1;"></div>
+            <div class="px-4 py-3 d-flex justify-content-between align-items-center" style="border-top:1px solid rgba(255,255,255,0.1);">
+                <label class="mb-0" style="font-size:0.85rem; cursor:pointer;"><input type="checkbox" id="safeFixesToggleAll" checked class="me-2">Select all</label>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary text-white px-3" id="cancelSafeFixes" style="border-color:rgba(255,255,255,0.2);">Cancel</button>
+                    <button type="button" class="btn btn-sm btn-success px-4" id="applySafeFixes"><i class="fas fa-check me-1"></i> Apply selected</button>
+                </div>
+            </div>
         </div>
     </div>
     <!-- Beautiful Premium Suggestion Modal -->

@@ -21,10 +21,18 @@ def test_idiom_detection():
     sentence = "At the end of the day, the device restarts."
     assert rule_hit("TRANS_001", sentence), "Should detect idiom"
 
-def test_ambiguity_multiple():
+def test_ambiguity_various():
     """TRANS_002: Ambiguous quantity"""
-    sentence = "The device supports multiple modes."
+    sentence = "Various configuration options are available."
     assert rule_hit("TRANS_002", sentence), "Should detect vague quantity"
+
+def test_different_is_not_an_ambiguous_quantity():
+    sentence = "To delete a certificate or provide a different certificate file, use the Common Configurator."
+    assert not rule_hit("TRANS_002", sentence), "'Different' should not trigger the quantity rule"
+
+def test_multiple_is_not_flagged_without_a_specific_count():
+    sentence = "Using a configuration for multiple connectors/PLCs."
+    assert not rule_hit("TRANS_002", sentence), "'Multiple' should not trigger the quantity rule"
 
 if __name__ == "__main__":
     print("Testing TRANS rules...")

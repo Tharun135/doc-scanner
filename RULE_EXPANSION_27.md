@@ -17,7 +17,7 @@
 | TABLE_001 | 🔴 Error | Table | Empty table cells |
 | TABLE_002 | 🟡 Warning | Table | Merged cells (colspan/rowspan) |
 | TRANS_001 | 🟡 Warning | Translation | Idioms ("at the end of the day", etc.) |
-| TRANS_002 | 🔵 Info | Translation | Vague quantities ("multiple", "various") |
+| TRANS_002 | 🔵 Info | Translation | Vague quantities ("various", "several", "numerous", "many") |
 | CONSIST_001 | 🔴 Error | Consistency | UI verb capitalization mismatch |
 
 ---
